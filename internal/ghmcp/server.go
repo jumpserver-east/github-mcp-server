@@ -428,7 +428,21 @@ func RunSSEServer(cfg SSEServerConfig) error {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
-	mux.Handle("/", sseHandler)
+
+	// Wrap SSE handler to support sessionid in header
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			// If sessionid is in header but not in query, add it to query
+			if sessionID := r.Header.Get("sessionid"); sessionID != "" {
+				q := r.URL.Query()
+				if q.Get("sessionid") == "" {
+					q.Set("sessionid", sessionID)
+					r.URL.RawQuery = q.Encode()
+				}
+			}
+		}
+		sseHandler.ServeHTTP(w, r)
+	}))
 
 	// Create HTTP server
 	httpServer := &http.Server{
